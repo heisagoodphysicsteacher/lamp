@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DSE Physics: LED PN Junction Simulation</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        canvas { background: #020617; border-radius: 1rem; }
+        .logic-card { border-left-width: 4px; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 font-sans p-4 md:p-8">
+
+    <div class="max-w-6xl mx-auto">
+        <header class="mb-6">
+            <h1 class="text-3xl font-extrabold text-blue-900 italic">DSE Physics: LED Working Principle</h1>
+            <p class="text-slate-600">Forward Bias and Photon Emission at the PN-Junction</p>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-4 gap-6">
+            <div class="lg:col-span-3 bg-white p-4 rounded-3xl shadow-xl border border-slate-200">
+                <canvas id="ledSim" width="800" height="480" class="w-full h-auto"></canvas>
+                
+                <div class="mt-4 flex flex-wrap items-center justify-between gap-4 bg-slate-100 p-4 rounded-xl">
+                    <div class="flex gap-3">
+                        <button id="toggleBtn" class="bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-6 rounded-lg shadow transition-all">Switch On</button>
+                        <button id="voltageBtn" class="bg-amber-500 hover:bg-amber-600 text-white font-bold py-2 px-6 rounded-lg shadow transition-all">Increase Voltage</button>
+                    </div>
+                    <div class="text-sm font-bold flex gap-4">
+                        <span class="text-blue-400">(-) Electrons</span>
+                        <span class="text-red-400">(+) Holes</span>
+                        <span id="brightnessDisplay" class="text-yellow-600 font-mono italic">Brightness: 0%</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="lg:col-span-1 space-y-3">
+                <div class="bg-indigo-50 p-4 rounded-xl border-l-4 border-indigo-600 text-xs">
+                    <h3 class="font-bold text-indigo-900 mb-1">Key Components</h3>
+                    <ul class="list-disc ml-4 space-y-1 text-indigo-800">
+                        <li>P-type (Majority: Holes)</li>
+                        <li>N-type (Majority: Electrons)</li>
+                        <li>Depletion Layer</li>
+                        <li>DC Source (Forward Bias)</li>
+                    </ul>
+                </div>
+                <div class="bg-amber-50 p-4 rounded-xl border-l-4 border-amber-600 text-xs">
+                    <h3 class="font-bold text-amber-900 mb-1">DSE Exam Tip</h3>
+                    <p class="text-amber-800 italic">"In forward bias, the depletion layer narrows, allowing carriers to recombine and release energy."</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="mt-8 bg-white p-8 rounded-3xl shadow-xl border border-slate-200">
+            <h2 class="text-2xl font-bold mb-6 text-slate-800">How an LED Works (DSE Standard)</h2>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-x-12 gap-y-4 text-sm leading-relaxed">
+                <p><strong>1. Forward Bias:</strong> The positive terminal of the battery is connected to the P-side and the negative to the N-side. This pushes carriers toward the junction.</p>
+                <p><strong>2. Narrowing Depletion Layer:</strong> The external electric field opposes the internal field, reducing the width of the depletion layer and allowing current to flow.</p>
+                <p><strong>3. Carrier Injection:</strong> Electrons are injected from the N-side into the junction, while holes are injected from the P-side.</p>
+                <p><strong>4. Recombination:</strong> Near the junction, electrons in the higher energy conduction band "fall" into holes in the lower energy valence band.</p>
+                <p><strong>5. Photon Emission:</strong> Due to the conservation of energy, the energy lost by the electron is released as a <strong>photon</strong>. The energy gap determines the color (E = hf).</p>
+                <p><strong>6. Brightness:</strong> A larger current means more recombinations per second, leading to higher light intensity (brightness).</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('ledSim');
+        const ctx = canvas.getContext('2d');
+        let isRunning = false;
+        let flowRate = 0.05;
+        let particles = [];
+        let photonCount = 0;
+
+        const N_LEFT = 80;
+        const P_RIGHT = 720;
+        const J_LEFT = 350;
+        const J_RIGHT = 450;
+        const SEMI_Y = 140;
+        const SEMI_HEIGHT = 160;
+        const CIRCUIT_Y = 400;
+
+        class Particle {
+            constructor(x, y, type) {
+                this.x = x; this.y = y; this.type = type;
+                this.active = true;
+                this.speed = 1.5 + Math.random();
+                this.vx = (Math.random() - 0.5) * 2;
+                this.vy = -Math.random() * 3;
+            }
+
+            draw() {
+                ctx.beginPath();
+                if (this.type === 'electron') {
+                    ctx.fillStyle = '#60a5fa';
+                    ctx.arc(this.x, this.y, 4, 0, Math.PI * 2);
+                    ctx.fill();
+                } else if (this.type === 'hole') {
+                    ctx.strokeStyle = '#f87171'; ctx.lineWidth = 2;
+                    ctx.arc(this.x, this.y, 4, 0, Math.PI * 2);
+                    ctx.stroke();
+                } else if (this.type === 'photon') {
+                    ctx.fillStyle = '#fde047';
+                    ctx.shadowBlur = 10; ctx.shadowColor = '#fde047';
+                    ctx.arc(this.x, this.y, 3, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.shadowBlur = 0;
+                }
+            }
+
+            update() {
+                if (this.type === 'electron') {
+                    this.x += this.speed;
+                    if (this.x > J_LEFT + 20) {
+                        const hole = particles.find(p => p.type === 'hole' && p.active && Math.abs(p.x - this.x) < 15);
+                        if (hole) {
+                            this.active = false;
+                            hole.active = false;
+                            spawnPhoton(this.x, this.y);
+                        }
+                    }
+                    if (this.x > J_RIGHT) this.active = false;
+                } else if (this.type === 'hole') {
+                    this.x -= this.speed;
+                    if (this.x < J_LEFT) this.active = false;
+                } else if (this.type === 'photon') {
+                    this.x += this.vx;
+                    this.y += this.vy;
+                    if (this.y < 0 || this.x < 0 || this.x > canvas.width) this.active = false;
+                }
+            }
+        }
+
+        function spawnPhoton(x, y) {
+            photonCount++;
+            for(let i=0; i<2; i++) {
+                particles.push(new Particle(x, y, 'photon'));
+            }
+        }
+
+        function drawCircuit() {
+            ctx.fillStyle = 'rgba(30, 64, 175, 0.2)';
+            ctx.fillRect(N_LEFT, SEMI_Y, J_LEFT - N_LEFT, SEMI_HEIGHT);
+            ctx.fillStyle = 'rgba(153, 27, 27, 0.2)';
+            ctx.fillRect(J_RIGHT, SEMI_Y, P_RIGHT - J_RIGHT, SEMI_HEIGHT);
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
+            ctx.fillRect(J_LEFT, SEMI_Y, J_RIGHT - J_LEFT, SEMI_HEIGHT);
+            ctx.setLineDash([5, 5]); ctx.strokeStyle = '#475569';
+            ctx.strokeRect(J_LEFT, SEMI_Y, J_RIGHT - J_LEFT, SEMI_HEIGHT);
+            ctx.setLineDash([]);
+
+            ctx.fillStyle = '#94a3b8'; ctx.font = 'bold 16px sans-serif';
+            ctx.fillText("N-TYPE", N_LEFT + 20, SEMI_Y + 30);
+            ctx.fillText("P-TYPE", P_RIGHT - 80, SEMI_Y + 30);
+            ctx.font = '12px sans-serif';
+            ctx.fillText("DEPLETION LAYER", J_LEFT - 10, SEMI_Y - 10);
+
+            ctx.strokeStyle = '#64748b'; ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(N_LEFT, SEMI_Y + SEMI_HEIGHT/2); 
+            ctx.lineTo(N_LEFT - 30, SEMI_Y + SEMI_HEIGHT/2);
+            ctx.lineTo(N_LEFT - 30, CIRCUIT_Y);
+            ctx.lineTo(P_RIGHT + 30, CIRCUIT_Y);
+            ctx.lineTo(P_RIGHT + 30, SEMI_Y + SEMI_HEIGHT/2);
+            ctx.lineTo(P_RIGHT, SEMI_Y + SEMI_HEIGHT/2);
+            ctx.stroke();
+
+            const bx = 400; const by = CIRCUIT_Y;
+            ctx.strokeStyle = '#fff'; ctx.lineWidth = 4;
+            ctx.beginPath(); ctx.moveTo(bx + 10, by - 20); ctx.lineTo(bx + 10, by + 20); ctx.stroke();
+            ctx.lineWidth = 8;
+            ctx.beginPath(); ctx.moveTo(bx - 10, by - 10); ctx.lineTo(bx - 10, by + 10); ctx.stroke();
+            
+            ctx.fillStyle = '#fff'; ctx.font = 'bold 14px sans-serif';
+            ctx.fillText("+", bx + 25, by);
+            ctx.fillText("-", bx - 35, by);
+            ctx.fillText("DC Source (Forward Bias)", bx - 70, by + 40);
+        }
+
+        function loop() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            drawCircuit();
+
+            if (isRunning) {
+                if (Math.random() < flowRate) particles.push(new Particle(N_LEFT, SEMI_Y + 20 + Math.random()*(SEMI_HEIGHT-40), 'electron'));
+                if (Math.random() < flowRate) particles.push(new Particle(P_RIGHT, SEMI_Y + 20 + Math.random()*(SEMI_HEIGHT-40), 'hole'));
+            }
+
+            particles = particles.filter(p => p.active);
+            particles.forEach(p => { p.update(); p.draw(); });
+            
+            document.getElementById('brightnessDisplay').innerText = `Brightness: ${Math.min(100, (photonCount * 2)).toFixed(0)}%`;
+            if(photonCount > 0) photonCount *= 0.98;
+
+            requestAnimationFrame(loop);
+        }
+
+        document.getElementById('toggleBtn').onclick = () => {
+            isRunning = !isRunning;
+            document.getElementById('toggleBtn').innerText = isRunning ? "Switch Off" : "Switch On";
+            document.getElementById('toggleBtn').classList.toggle('bg-red-600');
+            document.getElementById('toggleBtn').classList.toggle('bg-slate-600');
+        };
+
+        document.getElementById('voltageBtn').onclick = () => {
+            flowRate = flowRate > 0.4 ? 0.05 : flowRate + 0.08;
+            document.getElementById('voltageBtn').innerText = `Voltage Level: ${(flowRate*10).toFixed(0)}`;
+        };
+
+        loop();
+    </script>
+</body>
+</html>
